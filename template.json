@@ -1,0 +1,11 @@
+{
+  "template": "necoak/dopa-template",
+  "version": "1.0.0",
+  "game": {
+    "name": "ドパ雛形",
+    "slug": "dopa-template",
+    "key": "dopatemplate",
+    "tagline": "いちばん小さな育成スロット"
+  },
+  "createdFrom": null
+}
