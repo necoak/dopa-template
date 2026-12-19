@@ -32,6 +32,12 @@
       ['xpages.dev', null],
       ['pages.dev.example.com', null],
       ['github.io.example.com', null],
+      // 含むが終わりでない（「含む」で見分けると捕まる。宿題 H-904）
+      ['x.pages.dev.example.com', null],
+      ['x.github.io.example.com', null],
+      // 大文字でも同じに見分ける
+      ['Dopa-Games.Pages.Dev', 'link'],
+      ['Necoak.GitHub.IO', 'moved'],
     ];
     var bad = [];
     cases.forEach(function (c) {
