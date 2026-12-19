@@ -7,7 +7,7 @@
 | 分類 | 中身 | ゲームごとに |
 | --- | --- | --- |
 | 体制 | `CLAUDE.md`、`.claude/agents/` の7体（PM・シニアPM・PMO・dev-engine・dev-ui・qa・e2e）、`.claude/settings.json`（外部通信とパッケージの取得の禁止） | 名前だけ替わる。中身はそのまま使う |
-| 文書 | `docs/dev-plan.md`（体制・ゲート・クラウド環境・キックオフ文）、`docs/decisions.md`（シリーズ共通の S-01〜S-07）、`docs/api.md`、`docs/backlog.md`（M0 のひな形）、`docs/status.md`、`docs/qa/` | 企画書と api.md の3〜8節は書き直す |
+| 文書 | `docs/dev-plan.md`（体制・ゲート・クラウド環境・キックオフ文）、`docs/decisions.md`（シリーズ共通の S-01〜S-09）、`docs/changelog.md`（遊ぶ人向けの変更の記録。S-08）、`docs/api.md`、`docs/backlog.md`（M0 のひな形）、`docs/status.md`、`docs/qa/` | 企画書と api.md の3〜8節は書き直す |
 | 道具 | `tools/build.mjs`・`minify.mjs`（1枚のHTML）、`check.mjs`（静的チェック）、`shot.mjs`（スクリーンショットと自己テスト）、`e2e.mjs`（画面の回帰テスト）、`gate.mjs`（全ゲートを1つの表に）、`sim.mjs`（不変条件）、`cloud-setup.sh`（クラウドのセットアップ） | `check-words.mjs`（禁止語）と `sim.mjs` の不変条件の節は書き直す。ほかはそのまま |
 | テスト | `tests/static/`（体制の整合と、物差しを緩めさせない見張り）、`tests/build/`、`tests/flow/selftest-power.test.js`（自己テストの検出力）、`tests/e2e/` | エンジンと通しプレイのテストは書き直す |
 | 見本のゲーム | `src/engine/`（config・rng・util・slot・engine・save・sim）、`src/ui/`（タイトル・プレイ・結果の3画面と、自己テスト・見本）、`docs/game-design.md` | M0〜M2 で、このゲームの中身に置き換える |

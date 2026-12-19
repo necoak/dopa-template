@@ -36,3 +36,18 @@ test('能力の key が重ならず、abilityKeys と同じ並び', () => {
 test('モードの最初は通常', () => {
   assert.equal(config.modes[0].key, 'normal');
 });
+
+// 版の形（docs/decisions.md S-08）：0.2 か 0.2.1。3つめは付けるなら 1 以上、先頭の 0 埋めはしない
+const VERSION_FORM = /^(0|[1-9]\d*)\.(0|[1-9]\d*)(\.[1-9]\d*)?$/;
+
+test('版の形の判定：0.2 か 0.2.1 の形だけを通す', () => {
+  for (const ok of ['0.1', '0.1.1', '0.2', '1.0', '0.10.3']) assert.match(ok, VERSION_FORM, ok);
+  for (const ng of ['0.2.0', '01.2', '0.2.1.1', 'v0.2', '0', '0.', '0.01', '']) {
+    assert.doesNotMatch(ng, VERSION_FORM, ng);
+  }
+});
+
+test('config の版は 0.2 か 0.2.1 の形（S-08）', () => {
+  assert.equal(typeof config.version, 'string');
+  assert.match(config.version, VERSION_FORM, `config.version = ${config.version}`);
+});
