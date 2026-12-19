@@ -21,11 +21,16 @@
 // - CSS: src/styles/order.json の順。order.json がなければ src/styles/ 直下の *.css を名前順
 // - スクリプト: src/engine/order.json → src/ui/order.json の順（各ディレクトリからの相対ファイル名の配列）
 //   order.json がないときは空の配列として扱う。モジュールではなく普通のスクリプトとして埋め込む
+// - 版: src/engine/config.js を node:vm で実行して Dopa.config.version を読み、2枚の <head> の
+//   <meta charset> のすぐあとに <meta name="dopa-version" content="（版）"> を1つ書き入れる
+//   （docs/decisions.md S-08、docs/api.md 9節「ビルドが書き入れる版」）。版の数字はこのファイルに書かない。
+//   版が読めない・形が S-08 に合わない・差し込む場所がちょうど1つでないときは、ビルドを止める
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import vm from 'node:vm';
 import { minifyCss, minifyJs, checkJs, MinifyError } from './minify.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,6 +42,12 @@ const OUT_TEST = join(OUT_DIR, 'index.test.html');
 
 // 本番の1枚から外す src/ui/ のファイル（order.json の並びの中の名前で見る）
 const SELFTEST_NAME = /^selftest/;
+
+// 版の置き場所（正）と形（docs/decisions.md S-08：0.2 か 0.2.1）
+const CONFIG = join(SRC, 'engine', 'config.js');
+const VERSION_FORM = /^(0|[1-9]\d*)\.(0|[1-9]\d*)(\.[1-9]\d*)?$/;
+// 版の meta を差し込む目印。<meta charset> は <head> の最初のまま、そのすぐあとに置く
+const CHARSET_META = /<meta\s+charset=["']?utf-8["']?\s*\/?>/gi;
 
 const MARK_STYLES = '<!-- @@DOPA_STYLES@@ -->';
 const MARK_SCRIPTS = '<!-- @@DOPA_SCRIPTS@@ -->';
@@ -180,12 +191,64 @@ function inject(template, mark, content) {
   return parts[0] + content + parts[1];
 }
 
+// ---- 版（S-08）----
+
+// src/engine/config.js を新しい vm のコンテキストで実行し、Dopa.config.version を返す。
+// config の文字を正規表現で拾わない（コメントの中の数字などを読み違えないため）
+function readVersion() {
+  if (!existsSync(CONFIG)) fail(`${rel(CONFIG)} がないため、版が読めません`);
+  const sandbox = {};
+  sandbox.globalThis = sandbox;
+  const context = vm.createContext(sandbox);
+  try {
+    vm.runInContext(readFileSync(CONFIG, 'utf8'), context, { filename: rel(CONFIG) });
+  } catch (e) {
+    fail(`${rel(CONFIG)} を実行できないため、版が読めません（${e.message}）`);
+  }
+  const config = sandbox.Dopa && sandbox.Dopa.config;
+  if (!config || typeof config !== 'object') fail(`${rel(CONFIG)} を実行しても Dopa.config がないため、版が読めません`);
+  const version = config.version;
+  if (typeof version !== 'string') {
+    fail(`${rel(CONFIG)} の Dopa.config.version が文字列ではありません（${String(version)}）`);
+  }
+  if (!VERSION_FORM.test(version)) {
+    fail(
+      `${rel(CONFIG)} の版 "${version}" の形が docs/decisions.md S-08 に合いません（0.2 か 0.2.1 の形。0.2.0・01.2・0.2.1.1・v0.2 は不可）`,
+    );
+  }
+  return version;
+}
+
+// テンプレートの <head> の <meta charset> のすぐあとに版の meta を差し込む。
+// 埋め込み（CSS・スクリプト）の前のテンプレートに対して行うので、埋め込んだ中身の文字に惑わされない
+function injectVersion(template, version) {
+  const headOpen = template.search(/<head(\s[^>]*)?>/i);
+  const headClose = template.search(/<\/head>/i);
+  if (headOpen < 0 || headClose < 0 || headClose < headOpen) {
+    fail('src/index.html に <head> と </head> がひとそろい見つからないため、版の meta を書き入れられません');
+  }
+  const found = [...template.matchAll(CHARSET_META)];
+  if (found.length !== 1) {
+    fail(`src/index.html に版の meta を差し込む <meta charset="utf-8"> がちょうど1つ必要です（${found.length}個あります）`);
+  }
+  const at = found[0].index;
+  if (at < headOpen || at > headClose) {
+    fail('src/index.html の <meta charset="utf-8"> が <head> の中にないため、版の meta を書き入れられません');
+  }
+  if (/<meta[^>]+name=["']?dopa-version/i.test(template)) {
+    fail('src/index.html に dopa-version の meta がすでにあります（版の meta はビルドが書き入れます。手で書かないでください）');
+  }
+  const end = at + found[0][0].length;
+  return `${template.slice(0, end)}\n<meta name="dopa-version" content="${version}">${template.slice(end)}`;
+}
+
 function main() {
   const args = process.argv.slice(2);
   for (const a of args) if (a !== '--no-minify') fail(`知らないオプションです: ${a}（使えるのは --no-minify）`);
   const minify = !args.includes('--no-minify');
   if (!existsSync(TEMPLATE)) fail('src/index.html がありません');
-  const template = readText(TEMPLATE);
+  const version = readVersion();
+  const template = injectVersion(readText(TEMPLATE), version);
 
   const styles = collect(join(SRC, 'styles'), '.css', { fallbackToAll: true });
   const engine = collect(join(SRC, 'engine'), '.js', { fallbackToAll: false });
@@ -226,6 +289,7 @@ function main() {
   };
 
   console.log(`ビルド完了: ${rel(OUT)}（本番）と ${rel(OUT_TEST)}（検査用）`);
+  console.log(`  版: ${version}（${rel(CONFIG)} の Dopa.config.version）`);
   show('CSS', styles);
   show('エンジン', engine);
   show('UI（両方に入る）', ui.filter((f) => !isSelfTest(f)));

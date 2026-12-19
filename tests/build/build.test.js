@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { loadConfig } = require('../helpers/engine.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const DIST = path.join(ROOT, 'dist', 'index.html');
@@ -94,5 +95,39 @@ test('埋め込んだスクリプトが構文として読める', () => {
     // <\/ に逃がした分を戻してから構文を確かめる
     const src = code.replace(/<\\\//g, '</');
     assert.doesNotThrow(() => new Function(src), '埋め込んだスクリプトが構文として読めない');
+  }
+});
+
+// 版の meta（docs/decisions.md S-08、docs/api.md 9節「ビルドが書き入れる版」）。
+// ハブの公開の仕組みが dist/index.html の <head> のこの meta を読む
+const VERSION_META = /<meta\s+name="dopa-version"\s+content="([^"]*)"\s*\/?>/g;
+
+test('2枚とも <head> の中に版の meta がちょうど1つあり、<meta charset> が <head> の最初のまま', () => {
+  build();
+  for (const file of [DIST, DIST_TEST]) {
+    const name = path.basename(file);
+    const html = fs.readFileSync(file, 'utf8');
+    const all = [...html.matchAll(/<meta[^>]+dopa-version[^>]*>/gi)];
+    assert.strictEqual(all.length, 1, `${name} の dopa-version の meta が ${all.length} 個ある`);
+    const found = [...html.matchAll(VERSION_META)];
+    assert.strictEqual(found.length, 1, `${name} の版の meta が <meta name="dopa-version" content="…"> の形でない`);
+    const headOpen = html.search(/<head>/i);
+    const headClose = html.search(/<\/head>/i);
+    assert.ok(headOpen >= 0 && headClose > headOpen, `${name} に <head> と </head> がない`);
+    const at = found[0].index;
+    assert.ok(at > headOpen && at < headClose, `${name} の版の meta が <head> と </head> のあいだにない`);
+    assert.match(html.slice(headOpen), /^<head>\s*<meta charset="utf-8">/i, `${name} の <head> の最初が <meta charset> でない`);
+  }
+});
+
+test('版の meta の content は src/engine/config.js の Dopa.config.version と同じ', () => {
+  build();
+  const version = loadConfig().version;
+  assert.strictEqual(typeof version, 'string', 'config の版が文字列でない');
+  for (const file of [DIST, DIST_TEST]) {
+    const html = fs.readFileSync(file, 'utf8');
+    const found = [...html.matchAll(VERSION_META)];
+    assert.strictEqual(found.length, 1, `${path.basename(file)} に版の meta がちょうど1つない`);
+    assert.strictEqual(found[0][1], version, `${path.basename(file)} の版の meta が config の版と違う`);
   }
 });
