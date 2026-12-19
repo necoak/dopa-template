@@ -8,10 +8,33 @@
   var ui = (Dopa.ui = Dopa.ui || {});
   var doc = globalThis.document;
 
+  // シリーズの案内（S-09。docs/api.md 9節「タイトルのシリーズの案内」）。文言と見分けの文字はここにだけ書く。
+  // テンプレートから作るゲームは、このオブジェクトだけを差し替える（「名鑑」の語など）。
+  // 公開先のホスト名の終わりで見分ける。リンク先は相対（スキームもホスト名も入れない）。
+  var SERIES = Object.freeze({
+    linkSuffix: '.pages.dev', // この終わりのホスト：シリーズの入口へのリンクを出す
+    movedSuffix: '.github.io', // この終わりのホスト：新しい場所の案内（リンクにしない文字）を出す
+    linkHref: '../',
+    linkText: 'ドパシリーズのほかのゲーム',
+    movedText: '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）',
+  });
+  ui.series = SERIES;
+
+  // 純粋な関数：ホスト名 → 'link' / 'moved' / null（終わりが一致するときだけ。pages.dev そのものや xpages.dev は null）
+  ui.seriesLinkKind = function (hostname) {
+    var h = typeof hostname === 'string' ? hostname.toLowerCase() : '';
+    if (h.length > SERIES.linkSuffix.length && h.slice(-SERIES.linkSuffix.length) === SERIES.linkSuffix) return 'link';
+    if (h.length > SERIES.movedSuffix.length && h.slice(-SERIES.movedSuffix.length) === SERIES.movedSuffix) return 'moved';
+    return null;
+  };
+
   // 画面の一覧（tools/shot.mjs と e2e が読む）
   var SCREENS = ['title', 'play', 'result'];
   // 見本：開くたびに同じ見た目になる状態（乱数は固定。時刻や終わらないアニメーションを入れない）
+  // series：タイトルの見本でシリーズの見分けを上書きする値（ホスト名を見ない）
   var PRESETS = [
+    { screen: 'title', preset: 'series-link', series: 'link' },
+    { screen: 'title', preset: 'moved', series: 'moved' },
     { screen: 'play', preset: 'mid' },
     { screen: 'play', preset: 'last' },
     { screen: 'result', preset: 'clear' },
@@ -29,7 +52,8 @@
   var LONG_NAME = 'ドパドパ長太郎丸'; // ?name=long の見本の名前（8文字）
   var DEFAULT_SEED = 1; // 見本と ?screen= で開くときのシード（ゲームの数値ではない）
 
-  var app = { state: null, events: [], screen: 'title' };
+  // seriesKind：見本で上書きしたシリーズの見分け（undefined なら location.hostname で決める）
+  var app = { state: null, events: [], screen: 'title', seriesKind: undefined };
 
   // ---- 道具 ----
   function el(tag, attrs, children) {
@@ -84,6 +108,12 @@
   // 見本の状態を作る。result:clear と result:miss は、決まった範囲のシードから最初に当てはまるものを使う
   function loadPreset(screen, preset, seed) {
     var turns = Dopa.config.game.turns;
+    for (var i = 0; i < PRESETS.length; i++) {
+      if (PRESETS[i].screen === screen && PRESETS[i].preset === preset && PRESETS[i].series) {
+        app.seriesKind = PRESETS[i].series;
+        return true;
+      }
+    }
     if (screen === 'play' && preset === 'mid') {
       newGame('normal', seed);
       spinTimes(Math.floor(turns / 2));
@@ -107,6 +137,31 @@
   }
 
   // ---- 画面 ----
+  function currentHostname() {
+    try {
+      return globalThis.location ? globalThis.location.hostname : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  // シリーズの案内の1行。null のときは要素を作らない（空の箱も置かない）
+  function seriesNote() {
+    var kind = app.seriesKind !== undefined ? app.seriesKind : ui.seriesLinkKind(currentHostname());
+    if (kind === 'link') {
+      return el('p', { class: 'series' }, [el('a', { href: SERIES.linkHref, 'data-series': 'link' }, [el('span', { 'data-nowrap': true, text: SERIES.linkText })])]);
+    }
+    if (kind === 'moved') return el('p', { class: 'series moved', 'data-series': 'moved' }, movedParts(SERIES.movedText));
+    return null;
+  }
+
+  // 案内の文を、ホスト名の形の部分（英数字・点・ハイフン）だけ折らない小箱に分ける（文言は SERIES のまま。textContent は変わらない）
+  function movedParts(text) {
+    var m = /[a-z0-9-]+(?:\.[a-z0-9-]+)+/i.exec(text);
+    if (!m) return [text];
+    return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), text.slice(m.index + m[0].length)];
+  }
+
   function renderTitle(root) {
     var saved = ui.store.loadRecords().records.length;
     root.appendChild(
@@ -118,6 +173,7 @@
         ]),
         el('p', { class: 'note', text: Dopa.config.game.turns + '回スピンして、総合 ' + Dopa.config.game.goalTotal + ' を目指す' }),
         el('p', { class: 'note', text: '名鑑 ' + saved + '人' }),
+        seriesNote(),
         el('div', { class: 'actions' }, [
           el('button', { type: 'button', text: '接待ではじめる', onclick: function () { start('easy'); } }),
           el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '通常ではじめる', onclick: function () { start('normal'); } }),

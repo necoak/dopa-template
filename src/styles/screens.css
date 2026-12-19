@@ -60,6 +60,33 @@
   font-size: var(--fs-label);
 }
 
+/* タイトルのシリーズの案内（S-09）。ボタンの並びのすぐ上に、小さく弱い色で置く（「はじめる」より目立たせない）。
+   案内がないときは要素がないので、この指定は何も変えない */
+.title .series {
+  margin: auto 0 0;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  font-weight: 400;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.title .series .host {
+  white-space: nowrap;
+}
+.title .series + .actions {
+  margin-top: 0;
+}
+.title .series a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 0 8px;
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
+
 /* プレイ */
 .bar {
   display: flex;

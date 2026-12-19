@@ -4,6 +4,14 @@
   "preset": null
  },
  {
+  "screen": "title",
+  "preset": "series-link"
+ },
+ {
+  "screen": "title",
+  "preset": "moved"
+ },
+ {
   "screen": "play",
   "preset": null
  },
