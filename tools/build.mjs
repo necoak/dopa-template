@@ -8,7 +8,15 @@
 //   分け方は src/ui/order.json の1つの並びのまま、名前（/^selftest/）で行う（2つ目の一覧は作らない）。
 //   違いは自己テストの <script> の塊だけ（tests/build/two-files.test.js で保つ）
 //
-// 使い方: node tools/build.mjs [--no-minify]（--no-minify は両方にかかる）
+// 使い方: node tools/build.mjs [--no-minify] [--src <ディレクトリ> --out <ディレクトリ>] [--config <ファイル>]
+// - --no-minify は両方にかかる
+// - --src：読む場所（既定は src/）。index.html・styles/・engine/（版の正の engine/config.js を含む）・ui/ をこの下から読む
+// - --out：書く場所（既定は dist/）。2枚をここに書く
+// - --config：版を読む config（既定は <src>/engine/config.js）
+// - --src か --config を付けたときは --out も要る（別の中身で本物の dist/ を上書きしないため。なければ止める）。
+//   止まる場合のテストは tests/build/stops.test.js（一時ディレクトリに src/ を写して回す）
+// - 埋め込むファイルの見出し（/* ---- src/ui/app.js ---- */ と sourceURL）は、--src の場所によらず src/ からの名前にする
+//   （写しただけの src から、ふつうのビルドとバイト単位で同じ1枚ができる）
 //
 // 小さくする変換（既定で行う。--no-minify で行わない）。中身は tools/minify.mjs（回帰テストは tests/build/minify.test.js）
 // - CSS: コメントを消し、空白をまとめ、{ } ; , の前後と : のあとの空白を消す。文字列の中は変えない
@@ -27,16 +35,17 @@
 //   版が読めない・形が S-08 に合わない・差し込む場所がちょうど1つでないときは、ビルドを止める
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep, posix } from 'node:path';
+import { dirname, join, relative, resolve, sep, posix, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { minifyCss, minifyJs, checkJs, MinifyError } from './minify.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = join(ROOT, 'src');
+const OPTIONS = parseArgs(process.argv.slice(2));
+const SRC = OPTIONS.src;
 const TEMPLATE = join(SRC, 'index.html');
-const OUT_DIR = join(ROOT, 'dist');
+const OUT_DIR = OPTIONS.out;
 const OUT = join(OUT_DIR, 'index.html');
 const OUT_TEST = join(OUT_DIR, 'index.test.html');
 
@@ -44,7 +53,7 @@ const OUT_TEST = join(OUT_DIR, 'index.test.html');
 const SELFTEST_NAME = /^selftest/;
 
 // 版の置き場所（正）と形（docs/decisions.md S-08：0.2 か 0.2.1）
-const CONFIG = join(SRC, 'engine', 'config.js');
+const CONFIG = OPTIONS.config;
 const VERSION_FORM = /^(0|[1-9]\d*)\.(0|[1-9]\d*)(\.[1-9]\d*)?$/;
 // 版の meta を差し込む目印。<meta charset> は <head> の最初のまま、そのすぐあとに置く
 const CHARSET_META = /<meta\s+charset=["']?utf-8["']?\s*\/?>/gi;
@@ -59,8 +68,46 @@ function fail(message) {
   process.exit(1);
 }
 
+// 表示と埋め込みの見出しに使う名前。--src の下は src/ からの名前、リポジトリの下は相対、それ以外は絶対パス
 function rel(p) {
-  return relative(ROOT, p).split(sep).join('/');
+  const inside = (base) => {
+    const r = relative(base, p);
+    return r === '' || (!r.startsWith('..') && !isAbsolute(r)) ? r : null;
+  };
+  const fromSrc = inside(SRC);
+  if (fromSrc !== null) return ['src', ...fromSrc.split(sep)].filter((x) => x !== '').join('/');
+  const fromRoot = inside(ROOT);
+  if (fromRoot !== null) return fromRoot.split(sep).join('/');
+  return p;
+}
+
+// オプションを読む。知らないオプション・値のないオプション・--out のない --src と --config は止める（何も書かない）
+function parseArgs(args) {
+  const USAGE = '使えるのは --no-minify、--src <ディレクトリ>、--out <ディレクトリ>、--config <ファイル>';
+  const opts = { minify: true, src: null, out: null, config: null };
+  const withValue = { '--src': 'src', '--out': 'out', '--config': 'config' };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--no-minify') {
+      opts.minify = false;
+    } else if (Object.hasOwn(withValue, a)) {
+      const key = withValue[a];
+      const value = args[i + 1];
+      if (value === undefined || value === '' || value.startsWith('--')) fail(`${a} の値がありません（${USAGE}）`);
+      if (opts[key] !== null) fail(`${a} が2回あります`);
+      opts[key] = resolve(value);
+      i++;
+    } else {
+      fail(`知らないオプションです: ${a}（${USAGE}）`);
+    }
+  }
+  if ((opts.src !== null || opts.config !== null) && opts.out === null) {
+    fail(`${opts.src !== null ? '--src' : '--config'} を付けたときは --out も付けてください（別の中身で本物の dist/ を上書きしないため）`);
+  }
+  if (opts.src === null) opts.src = join(ROOT, 'src');
+  if (opts.out === null) opts.out = join(ROOT, 'dist');
+  if (opts.config === null) opts.config = join(opts.src, 'engine', 'config.js');
+  return opts;
 }
 
 // 改行を LF にそろえ、BOM を外し、末尾の改行を1つにする
@@ -243,9 +290,7 @@ function injectVersion(template, version) {
 }
 
 function main() {
-  const args = process.argv.slice(2);
-  for (const a of args) if (a !== '--no-minify') fail(`知らないオプションです: ${a}（使えるのは --no-minify）`);
-  const minify = !args.includes('--no-minify');
+  const minify = OPTIONS.minify;
   if (!existsSync(TEMPLATE)) fail('src/index.html がありません');
   const version = readVersion();
   const template = injectVersion(readText(TEMPLATE), version);
