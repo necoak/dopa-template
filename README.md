@@ -9,6 +9,7 @@
 `docs/template.md` を読む。短く言うと：
 
 ```
+node tools/protect-repo.mjs   # GitHub で作ったら、ユーザーが手元で1回（main の保護と Secret scanning）
 node tools/init-game.mjs --name ドパ駅伝 --slug dopa-ekiden --key dopaekiden --tagline "ドーパミン駅伝"
 node tools/gate.mjs --quick
 ```
