@@ -11,7 +11,7 @@
 // することは3つ。
 //   1. ルールセット「main protect」を作る：デフォルトブランチ（main）の削除・強制 push・プルリクエストなしの push を止める。
 //      承認は0人でよい（自分でマージできる）。マージの方法は merge・squash・rebase のどれでも。
-//      同じ名前のルールセットがもうあれば作らない（中身は 3 で確かめる）
+//      同じ名前のルールセットがもうあるか、別の名前のルールセットで main がもう守られていれば作らない（中身は 3 で確かめる）
 //   2. Secret scanning と push protection を有効にする（トークンなどがコミットされたら知らせ、その push を止める）
 //   3. 確かめる：main にかかっている規則と、2 の状態を GitHub から読み直して表に出す。足りなければ 1 で終わる
 //
@@ -134,7 +134,7 @@ if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repo)) fail(`--repo は「持ち主
 const info = api(`repos/${repo}`);
 const problems = [];
 if (!info.permissions || !info.permissions.admin) problems.push('管理者の権限がありません（保護の設定を変えられるのは管理者だけ）');
-if (info.private) problems.push('非公開のリポジトリです。無料のプランではルールセットが使えません（公開にするか、GitHub Pro にする）');
+if (info.private) problems.push('非公開のリポジトリです。この道具は公開のリポジトリだけを保護します（無料のプランでは、非公開のリポジトリにルールセットが使えない）');
 if (info.default_branch !== BRANCH) {
   problems.push(`デフォルトブランチが ${info.default_branch} です。先に ${BRANCH} を作ってデフォルトにしてください（このままだと作業ブランチを守ってしまう）`);
 }
@@ -144,9 +144,13 @@ const will = (done, plan) => (opts.dry ? plan : done);
 console.log(`${opts.dry ? '（--dry：何も変えていない）' : ''}${repo} を保護する（デフォルトブランチ ${BRANCH}、公開）`);
 
 // ---- 1. ルールセット ----
+// 同じ名前のものがあるか、別の名前のルールセットで main がもう守られていれば、作らない（二重にしない）
+const rulesOnMain = () => new Set((api(`repos/${repo}/rules/branches/${BRANCH}`) || []).map((r) => r.type));
 const existing = (api(`repos/${repo}/rulesets`) || []).find((r) => r.name === RULESET_NAME);
 if (existing) {
   console.log(`ルールセット「${RULESET_NAME}」：もうある（id ${existing.id}）ので作らない`);
+} else if (Object.keys(NEED_RULES).every((t) => rulesOnMain().has(t))) {
+  console.log(`ルールセット「${RULESET_NAME}」：${BRANCH} は別のルールセットでもう守られているので作らない`);
 } else {
   if (!opts.dry) api(`repos/${repo}/rulesets`, { method: 'POST', body: RULESET });
   console.log(`ルールセット「${RULESET_NAME}」：${will('作った', '作るはず')}`);
@@ -166,7 +170,7 @@ if (off.length === 0) {
 }
 
 // ---- 3. 確かめる（GitHub から読み直す） ----
-const types = new Set((api(`repos/${repo}/rules/branches/${BRANCH}`) || []).map((r) => r.type));
+const types = rulesOnMain();
 const now = api(`repos/${repo}`).security_and_analysis || {};
 const rows = [
   ...Object.entries(NEED_RULES).map(([type, label]) => [label, types.has(type)]),

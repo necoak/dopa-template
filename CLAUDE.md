@@ -106,4 +106,4 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 - 途中で途切れそうなとき（長い作業の区切り、セッションを終える前）は、POが `T-番号（途中）: 作業を退避する` でコミットしてよい。QAの合格は要らないが、タスクは「完了」にしない
 - push するのはPOだけ。**タスクのコミットごとに push する**（コンテナが作り直されると、push していないものは消える）
 - PRは、ユーザーが頼んだときだけ作る。ふだんは push 後に `https://github.com/necoak/dopa-template/compare/<ブランチ>` を報告する
-- main は GitHub で保護されている（削除・強制 push・プルリクエストなしの push を止める。`tools/protect-repo.mjs`）。PO も main には push しない。main に入れるのは、ユーザーが頼んだときに、作業ブランチからのプルリクエストで（S-08 の (5)）
+- main は GitHub で保護されている（削除・強制 push・プルリクエストなしの push を止める。設定するのは `tools/protect-repo.mjs` で、動かすのはユーザーが手元で。エージェントは動かさない）。PO も main には push しない。main に入れるのは、ユーザーが頼んだときに、作業ブランチからのプルリクエストで（S-08 の (5)）
